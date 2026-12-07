@@ -615,7 +615,7 @@ renderizarAnuncios();
 if (btnEnviarDuda) {
   btnEnviarDuda.addEventListener('click', async () => {
     const duda = inputDuda.value.trim();
-    if (!duda) return;
+    if (!duda || btnEnviarDuda.disabled) return;
 
     mensajeDudaEstado.textContent = "Enviando mensaje...";
     mensajeDudaEstado.style.color = "#3b82f6";
@@ -623,28 +623,18 @@ if (btnEnviarDuda) {
     btnEnviarDuda.disabled = true;
 
     try {
-      const respuesta = await fetch("https://formsubmit.co/ajax/eduardo.terry.8@gmail.com", {
-        method: "POST",
-        headers: { 
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-        },
-        body: JSON.stringify({
-            Alumno: nombreGuardado || "Alumno",
-            Mensaje: duda,
-            _subject: "AppVideoClases: Nueva duda de " + (nombreGuardado || "un alumno")
-        })
+      const { enviarCorreo } = await import('./correo.js');
+      await enviarCorreo({
+        alumno: nombreGuardado || 'Alumno',
+        mensaje: duda,
+        plataforma: new URL('menu.html', location.href).href,
+        asunto: 'AppVideoClases · Nueva duda de un alumno',
       });
-
-      if (respuesta.ok) {
         mensajeDudaEstado.textContent = "¡Duda enviada correctamente a la profesora!";
         mensajeDudaEstado.style.color = "#10b981";
         inputDuda.value = '';
-      } else {
-        throw new Error("Error");
-      }
     } catch (error) {
-      mensajeDudaEstado.textContent = "Hubo un error al enviar. Inténtalo más tarde.";
+      mensajeDudaEstado.textContent = error.message || 'No se pudo enviar. Tu duda sigue escrita para volver a intentarlo.';
       mensajeDudaEstado.style.color = "#e11d48";
     } finally {
       btnEnviarDuda.disabled = false;
