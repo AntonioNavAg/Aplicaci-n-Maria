@@ -14,7 +14,18 @@ export async function enviarAvisoChat(usuario, enlace, solicitar = fetch) {
       _subject: 'AppVideoClases · Un alumno solicita tu atención en el chat',
     }),
   });
-  const datos = await respuesta.json();
+  if (respuesta.status >= 500) {
+    throw new Error('El servicio de correo está temporalmente fuera de servicio. Tu chat sigue funcionando. Prueba más tarde.');
+  }
+  if (respuesta.status === 429) {
+    throw new Error('El servicio ha recibido demasiados avisos. Espera unos minutos antes de volver a intentarlo.');
+  }
+  let datos;
+  try { datos = await respuesta.json(); }
+  catch { throw new Error('El servicio de correo no ha devuelto una respuesta válida. No se puede confirmar el envío.'); }
+  if (/activat|confirm.*email|verify.*email/i.test(String(datos.message || ''))) {
+    throw new Error('Falta confirmar el correo de la profesora en FormSubmit. Revisa el correo de activación y la carpeta de spam.');
+  }
   if (!respuesta.ok || !(datos.success === true || datos.success === 'true')) {
     throw new Error('No se pudo enviar el aviso. Inténtalo de nuevo más tarde.');
   }
@@ -46,8 +57,12 @@ export function iniciarAvisoChat(esAdmin) {
       ultimo = Date.now();
       try { localStorage.setItem(clave, String(ultimo)); } catch { /* Se mantiene el plazo en esta página. */ }
       estado.textContent = 'Aviso enviado. La profe recibirá un correo para revisar el chat.';
-    } catch {
-      estado.textContent = 'No se pudo confirmar el envío. Inténtalo más tarde; no hace falta volver a enviar tu mensaje del chat.';
+    } catch (error) {
+      estado.textContent = error.name === 'TypeError'
+        ? 'No se ha podido conectar con el servicio de correo. Puede estar caído o bloqueado por la conexión. Tu mensaje permanece en el chat.'
+        : error.name === 'TimeoutError' || error.name === 'AbortError'
+          ? 'El servicio de correo tarda demasiado en responder. No se puede confirmar el envío. Tu mensaje permanece en el chat.'
+          : error.message || 'No se pudo confirmar el envío. Tu mensaje permanece en el chat.';
     } finally { enviando = false; actualizar(); }
   });
   window.addEventListener('storage', evento => {
